@@ -137,8 +137,8 @@
    - FORMULAIRE_URL : adresse publique du formulaire Google
      « Ajouter ma participation ».
    ============================================================ */
-const FLUX_URL = "A_REMPLACER_FLUX";
-const FORMULAIRE_URL = "A_REMPLACER_FORMULAIRE";
+const FLUX_URL = "https://docs.google.com/spreadsheets/d/13_Lmee6aMVTHocoIJyjlTGwHEJplrEHQOG7Cr-uJZN0/gviz/tq?tqx=out:json&sheet=R%C3%A9ponses%20au%20formulaire%201";
+const FORMULAIRE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/viewform";
 
 /* Date de l'anniversaire : 6 janvier 2027 (heure locale). */
 const DATE_ANNIVERSAIRE = new Date(2027, 0, 6, 0, 0, 0);
@@ -227,7 +227,7 @@ const elCompteur = document.getElementById("compteur");
 const elMaj = document.getElementById("maj");
 const elBouton = document.getElementById("bouton-formulaire");
 
-if (FORMULAIRE_URL && FORMULAIRE_URL !== "A_REMPLACER_FORMULAIRE") {
+if (FORMULAIRE_URL && FORMULAIRE_URL !== "https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/viewform") {
   elBouton.href = FORMULAIRE_URL;
 } else {
   elBouton.classList.add("desactive");
@@ -274,7 +274,7 @@ function extraireJsonGviz(texte) {
 }
 
 async function charger() {
-  if (!FLUX_URL || FLUX_URL === "A_REMPLACER_FLUX") {
+  if (!FLUX_URL || FLUX_URL === "https://docs.google.com/spreadsheets/d/13_Lmee6aMVTHocoIJyjlTGwHEJplrEHQOG7Cr-uJZN0/gviz/tq?tqx=out:json&sheet=R%C3%A9ponses%20au%20formulaire%201") {
     afficher([]);
     return;
   }
