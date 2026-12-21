@@ -85,6 +85,20 @@
   }
   .maj{text-align:center;color:#8a7c5c;font-size:.78rem;margin-top:18px}
   footer{text-align:center;color:#8a7c5c;font-size:.8rem;margin-top:28px;line-height:1.5}
+
+  .form-participation{margin-top:24px;text-align:left}
+  .form-participation label{display:block;font-size:.9rem;color:var(--texte-doux);margin-bottom:12px}
+  .form-participation input{
+    display:block;width:100%;margin-top:6px;padding:13px 14px;font-size:1.05rem;
+    background:#120d06;border:1px solid var(--bordure);border-radius:10px;color:var(--texte);
+  }
+  .form-participation input:focus{outline:2px solid var(--or);outline-offset:1px}
+  .form-participation .bouton{width:100%;border:none;cursor:pointer;font-family:inherit;margin-top:6px}
+  .form-message{text-align:center;min-height:1.3em;margin-top:12px;font-size:.95rem}
+  .form-message.ok{color:var(--or-clair)}
+  .form-message.erreur{color:#ff9c8a}
+  .lien-secours{text-align:center;margin-top:10px;font-size:.8rem}
+  .lien-secours a{color:var(--texte-doux)}
 </style>
 </head>
 <body>
@@ -110,7 +124,18 @@
         </div>
       </div>
 
-      <a class="bouton" id="bouton-formulaire" href="#" target="_blank" rel="noopener">➕ Ajouter ma participation</a>
+      <form class="form-participation" id="form-participation" action="https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/formResponse" method="POST" target="iframe-cachee" novalidate>
+        <label>Ton prénom
+          <input type="text" name="entry.2113955358" id="champ-prenom" required maxlength="40" autocomplete="off" placeholder="Ex. : Nicolas">
+        </label>
+        <label>Ton montant (en €) — chiffres uniquement
+          <input type="text" inputmode="decimal" name="entry.459111264" id="champ-montant" required autocomplete="off" placeholder="Ex. : 20 ou 25,50">
+        </label>
+        <button type="submit" class="bouton" id="bouton-formulaire">➕ Ajouter ma participation</button>
+        <p class="form-message" id="form-message" aria-live="polite"></p>
+        <p class="lien-secours"><a href="https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/viewform" target="_blank" rel="noopener">Le formulaire intégré ne fonctionne pas ? Ouvrir le formulaire Google</a></p>
+      </form>
+      <iframe name="iframe-cachee" id="iframe-cachee" title="" style="display:none"></iframe>
     </section>
 
     <section class="participants">
@@ -227,12 +252,49 @@ const elCompteur = document.getElementById("compteur");
 const elMaj = document.getElementById("maj");
 const elBouton = document.getElementById("bouton-formulaire");
 
-if (FORMULAIRE_URL) {
-  elBouton.href = FORMULAIRE_URL;
-} else {
-  elBouton.classList.add("desactive");
-  elBouton.textContent = "➕ Ajouter ma participation (bientôt)";
-}
+/* ---------- Envoi intégré au formulaire Google ---------- */
+const elForm = document.getElementById("form-participation");
+const elPrenom = document.getElementById("champ-prenom");
+const elMontant = document.getElementById("champ-montant");
+const elFormMsg = document.getElementById("form-message");
+const elIframe = document.getElementById("iframe-cachee");
+let envoiEnCours = false;
+
+elForm.addEventListener("submit", (e) => {
+  const prenom = elPrenom.value.trim();
+  // Montant : chiffres uniquement, avec une virgule ou un point décimal éventuel.
+  const brut = elMontant.value.replace(/\s/g, "").replace(/€/g, "");
+  if (!prenom) {
+    e.preventDefault();
+    elFormMsg.className = "form-message erreur";
+    elFormMsg.textContent = "Merci d'indiquer ton prénom.";
+    elPrenom.focus();
+    return;
+  }
+  if (!/^\d+([.,]\d{1,2})?$/.test(brut) || parseFloat(brut.replace(",", ".")) <= 0) {
+    e.preventDefault();
+    elFormMsg.className = "form-message erreur";
+    elFormMsg.textContent = "Le montant doit être un nombre, par exemple 20 ou 25,50.";
+    elMontant.focus();
+    return;
+  }
+  elMontant.value = brut.replace(".", ",");
+  envoiEnCours = true;
+  elBouton.disabled = true;
+  elFormMsg.className = "form-message";
+  elFormMsg.textContent = "Envoi en cours…";
+});
+
+elIframe.addEventListener("load", () => {
+  if (!envoiEnCours) return;
+  envoiEnCours = false;
+  elBouton.disabled = false;
+  elFormMsg.className = "form-message ok";
+  elFormMsg.textContent = "Merci ! Ta participation est bien envoyée 🎉 Le total se met à jour dans quelques secondes.";
+  elForm.reset();
+  setTimeout(charger, 6000);
+  setTimeout(charger, 15000);
+});
 
 function afficher(participations) {
   const total = calculerTotal(participations);
