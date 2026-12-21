@@ -99,6 +99,11 @@
   .form-message.erreur{color:#ff9c8a}
   .lien-secours{text-align:center;margin-top:10px;font-size:.8rem}
   .lien-secours a{color:var(--texte-doux)}
+
+  .bloc-suppression{margin-top:30px;border-top:1px dashed var(--bordure);padding-top:20px}
+  .bloc-suppression h3{font-size:1rem;margin-bottom:6px}
+  .bloc-suppression .texte-doux{color:var(--texte-doux);font-size:.9rem}
+  .bouton-suppr{background:none;border:1px solid var(--or-sombre);color:var(--or-clair);box-shadow:none;font-size:1rem;padding:13px 18px}
 </style>
 </head>
 <body>
@@ -133,9 +138,23 @@
         </label>
         <button type="submit" class="bouton" id="bouton-formulaire">➕ Ajouter ma participation</button>
         <p class="form-message" id="form-message" aria-live="polite"></p>
-        <p class="lien-secours"><a href="https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/viewform" target="_blank" rel="noopener">Le formulaire intégré ne fonctionne pas ? Ouvrir le formulaire Google</a></p>
       </form>
       <iframe name="iframe-cachee" id="iframe-cachee" title="" style="display:none"></iframe>
+      <div class="bloc-suppression">
+        <h3>Tu t'es trompé ?</h3>
+        <p class="texte-doux">Indique ton prénom et le montant exact que tu avais mis : ta participation sera retirée dans les minutes qui suivent.</p>
+        <form class="form-participation" id="form-suppression" action="https://docs.google.com/forms/d/e/1FAIpQLSeXF_UFC4glgMGO_zNlDTXGK4cuQ_Tb1nQ_DqR0EwHUk167Lg/formResponse" method="POST" target="iframe-cachee-suppr" novalidate>
+          <label>Ton prénom
+            <input type="text" name="entry.2134546849" id="champ-prenom-suppr" required maxlength="40" autocomplete="off">
+          </label>
+          <label>Le montant à retirer (en €) — chiffres uniquement
+            <input type="text" inputmode="decimal" name="entry.1401442049" id="champ-montant-suppr" required autocomplete="off" placeholder="Ex. : 20 ou 25,50">
+          </label>
+          <button type="submit" class="bouton bouton-suppr" id="bouton-suppression">🗑️ Retirer ma participation</button>
+          <p class="form-message" id="form-message-suppr" aria-live="polite"></p>
+        </form>
+        <iframe name="iframe-cachee-suppr" id="iframe-cachee-suppr" title="" style="display:none"></iframe>
+      </div>
     </section>
 
     <section class="participants">
@@ -163,6 +182,7 @@
      « Ajouter ma participation ».
    ============================================================ */
 const FLUX_URL = "https://docs.google.com/spreadsheets/d/13_Lmee6aMVTHocoIJyjlTGwHEJplrEHQOG7Cr-uJZN0/gviz/tq?tqx=out:json&sheet=R%C3%A9ponses%20au%20formulaire%201";
+const FLUX_SUPPRESSIONS = "https://docs.google.com/spreadsheets/d/165iyi1Y1psmtg0rFHbOL1f74xxjq6B3JHPs6VcPJXVg/gviz/tq?tqx=out:json&sheet=R%C3%A9ponses%20au%20formulaire%201";
 const FORMULAIRE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/viewform";
 
 /* Date de l'anniversaire : 6 janvier 2027 (heure locale). */
@@ -296,6 +316,50 @@ elIframe.addEventListener("load", () => {
   setTimeout(charger, 15000);
 });
 
+/* ---------- Demande de suppression intégrée ---------- */
+const elFormSuppr = document.getElementById("form-suppression");
+const elPrenomSuppr = document.getElementById("champ-prenom-suppr");
+const elMontantSuppr = document.getElementById("champ-montant-suppr");
+const elMsgSuppr = document.getElementById("form-message-suppr");
+const elIframeSuppr = document.getElementById("iframe-cachee-suppr");
+const elBoutonSuppr = document.getElementById("bouton-suppression");
+let envoiSupprEnCours = false;
+
+elFormSuppr.addEventListener("submit", (e) => {
+  const prenom = elPrenomSuppr.value.trim();
+  const brut = elMontantSuppr.value.replace(/\s/g, "").replace(/€/g, "");
+  if (!prenom) {
+    e.preventDefault();
+    elMsgSuppr.className = "form-message erreur";
+    elMsgSuppr.textContent = "Merci d'indiquer ton prénom.";
+    elPrenomSuppr.focus();
+    return;
+  }
+  if (!/^\d+([.,]\d{1,2})?$/.test(brut) || parseFloat(brut.replace(",", ".")) <= 0) {
+    e.preventDefault();
+    elMsgSuppr.className = "form-message erreur";
+    elMsgSuppr.textContent = "Le montant doit être un nombre, par exemple 20 ou 25,50.";
+    elMontantSuppr.focus();
+    return;
+  }
+  elMontantSuppr.value = brut.replace(".", ",");
+  envoiSupprEnCours = true;
+  elBoutonSuppr.disabled = true;
+  elMsgSuppr.className = "form-message";
+  elMsgSuppr.textContent = "Envoi en cours…";
+});
+
+elIframeSuppr.addEventListener("load", () => {
+  if (!envoiSupprEnCours) return;
+  envoiSupprEnCours = false;
+  elBoutonSuppr.disabled = false;
+  elMsgSuppr.className = "form-message ok";
+  elMsgSuppr.textContent = "Demande envoyée : ta participation sera retirée dans quelques minutes.";
+  elFormSuppr.reset();
+  setTimeout(charger, 8000);
+  setTimeout(charger, 20000);
+});
+
 function afficher(participations) {
   const total = calculerTotal(participations);
   elTotal.textContent = formatMontant(total);
@@ -336,37 +400,57 @@ function extraireJsonGviz(texte) {
 }
 
 let compteurRequetes = 0;
-function charger() {
-  if (!FLUX_URL) { afficher([]); return; }
+function chargerUnFlux(url, quandPret) {
   const nomCallback = "recevoirGviz_" + (++compteurRequetes);
   const script = document.createElement("script");
-  const minuteur = setTimeout(() => {
-    elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
-    nettoyer();
-  }, 15000);
+  const minuteur = setTimeout(() => { nettoyer(); quandPret(null); }, 15000);
   function nettoyer() {
     clearTimeout(minuteur);
     try { delete window[nomCallback]; } catch (e) { window[nomCallback] = undefined; }
     if (script.parentNode) script.parentNode.removeChild(script);
   }
-  window[nomCallback] = (donnees) => {
-    try {
-      if (donnees && donnees.status === "ok" && donnees.table) {
-        afficher(extraireParticipations(donnees));
-        const maintenant = new Date();
-        elMaj.textContent = "Dernière mise à jour à " +
-          maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-      } else {
-        elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
-      }
-    } finally { nettoyer(); }
-  };
-  script.onerror = () => {
-    elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
-    nettoyer();
-  };
-  script.src = FLUX_URL.replace("tqx=out:json", "tqx=out:json;responseHandler:" + nomCallback) + "&_=" + Date.now();
+  window[nomCallback] = (donnees) => { nettoyer(); quandPret(donnees); };
+  script.onerror = () => { nettoyer(); quandPret(null); };
+  script.src = url.replace("tqx=out:json", "tqx=out:json;responseHandler:" + nomCallback) + "&_=" + Date.now();
   document.head.appendChild(script);
+}
+
+function appliquerSuppressions(participations, suppressions) {
+  const reste = participations.slice();
+  for (const s of suppressions) {
+    const nom = s.prenom.trim().toLowerCase();
+    const cents = Math.round(s.montant * 100);
+    for (let i = reste.length - 1; i >= 0; i--) {
+      if (reste[i].prenom.trim().toLowerCase() === nom && Math.round(reste[i].montant * 100) === cents) {
+        reste.splice(i, 1);
+        break;
+      }
+    }
+  }
+  return reste;
+}
+
+function charger() {
+  if (!FLUX_URL) { afficher([]); return; }
+  let repParts = undefined, repSupprs = undefined;
+  function tenter() {
+    if (repParts === undefined || repSupprs === undefined) return;
+    const valide = (rep) => rep && rep.status === "ok" && rep.table;
+    if (!valide(repParts)) {
+      elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
+      return;
+    }
+    const parts = extraireParticipations(repParts).filter((p) => typeof p.montant === "number" && isFinite(p.montant));
+    const supprs = valide(repSupprs)
+      ? extraireParticipations(repSupprs).filter((p) => typeof p.montant === "number" && isFinite(p.montant))
+      : [];
+    afficher(appliquerSuppressions(parts, supprs));
+    const maintenant = new Date();
+    elMaj.textContent = "Dernière mise à jour à " +
+      maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  }
+  chargerUnFlux(FLUX_URL, (rep) => { repParts = rep; tenter(); });
+  chargerUnFlux(FLUX_SUPPRESSIONS, (rep) => { repSupprs = rep; tenter(); });
 }
 
 /* ---------- Compte à rebours ---------- */
