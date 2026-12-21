@@ -335,25 +335,38 @@ function extraireJsonGviz(texte) {
   return JSON.parse(texte.slice(debut, fin + 1));
 }
 
-async function charger() {
-  if (!FLUX_URL || FLUX_URL === "https://docs.google.com/spreadsheets/d/13_Lmee6aMVTHocoIJyjlTGwHEJplrEHQOG7Cr-uJZN0/gviz/tq?tqx=out:json&sheet=R%C3%A9ponses%20au%20formulaire%201") {
-    afficher([]);
-    return;
-  }
-  try {
-    const separateur = FLUX_URL.includes("?") ? "&" : "?";
-    const reponseHttp = await fetch(FLUX_URL + separateur + "_=" + Date.now(), { cache: "no-store" });
-    if (!reponseHttp.ok) throw new Error("HTTP " + reponseHttp.status);
-    const texte = await reponseHttp.text();
-    const donnees = extraireJsonGviz(texte);
-    afficher(extraireParticipations(donnees));
-    const maintenant = new Date();
-    elMaj.textContent = "Dernière mise à jour à " +
-      maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  } catch (e) {
-    /* En cas d'échec réseau, on garde le dernier affichage connu. */
+let compteurRequetes = 0;
+function charger() {
+  if (!FLUX_URL) { afficher([]); return; }
+  const nomCallback = "recevoirGviz_" + (++compteurRequetes);
+  const script = document.createElement("script");
+  const minuteur = setTimeout(() => {
     elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
+    nettoyer();
+  }, 15000);
+  function nettoyer() {
+    clearTimeout(minuteur);
+    try { delete window[nomCallback]; } catch (e) { window[nomCallback] = undefined; }
+    if (script.parentNode) script.parentNode.removeChild(script);
   }
+  window[nomCallback] = (donnees) => {
+    try {
+      if (donnees && donnees.status === "ok" && donnees.table) {
+        afficher(extraireParticipations(donnees));
+        const maintenant = new Date();
+        elMaj.textContent = "Dernière mise à jour à " +
+          maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      } else {
+        elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
+      }
+    } finally { nettoyer(); }
+  };
+  script.onerror = () => {
+    elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
+    nettoyer();
+  };
+  script.src = FLUX_URL.replace("tqx=out:json", "tqx=out:json;responseHandler:" + nomCallback) + "&_=" + Date.now();
+  document.head.appendChild(script);
 }
 
 /* ---------- Compte à rebours ---------- */
