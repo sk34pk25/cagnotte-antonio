@@ -227,7 +227,7 @@ const elCompteur = document.getElementById("compteur");
 const elMaj = document.getElementById("maj");
 const elBouton = document.getElementById("bouton-formulaire");
 
-if (FORMULAIRE_URL && FORMULAIRE_URL !== "https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/viewform") {
+if (FORMULAIRE_URL) {
   elBouton.href = FORMULAIRE_URL;
 } else {
   elBouton.classList.add("desactive");
