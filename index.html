@@ -137,6 +137,7 @@
           <input type="text" inputmode="decimal" name="entry.459111264" id="champ-montant" required autocomplete="off" placeholder="Ex. : 20 ou 25,50">
         </label>
         <button type="submit" class="bouton" id="bouton-formulaire">➕ Ajouter ma participation</button>
+        <p class="texte-doux" style="text-align:center;margin-top:10px;font-size:.88rem">Déjà participé avec ce prénom ? Ressaisis ton prénom avec le nouveau montant : il remplacera l'ancien.</p>
         <p class="form-message" id="form-message" aria-live="polite"></p>
       </form>
       <iframe name="iframe-cachee" id="iframe-cachee" title="" style="display:none"></iframe>
@@ -223,6 +224,15 @@ function valeurCellule(cellule) {
    Colonnes attendues : 0 = Horodateur | 1 = Ton prénom | 2 = Ton montant.
    Lignes vides ou sans prénom exploitable : ignorées.
    Un montant illisible donne montant = null (affiché sans casser le total). */
+function horodatageCellule(cellule) {
+  const v = cellule && cellule.v;
+  if (typeof v === "string") {
+    const m = v.match(/^Date\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)$/);
+    if (m) return new Date(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]).getTime();
+  }
+  return 0;
+}
+
 function extraireParticipations(reponse) {
   const participations = [];
   try {
@@ -233,7 +243,7 @@ function extraireParticipations(reponse) {
       const prenom = prenomBrut === null ? "" : String(prenomBrut).trim();
       if (prenom === "") continue;
       const montant = parseMontant(valeurCellule(cellules[2]));
-      participations.push({ prenom: prenom, montant: montant });
+      participations.push({ prenom: prenom, montant: montant, quand: horodatageCellule(cellules[0]) });
     }
   } catch (e) {
     /* flux malformé : on renvoie ce qu'on a pu lire */
@@ -416,18 +426,26 @@ function chargerUnFlux(url, quandPret) {
 }
 
 function appliquerSuppressions(participations, suppressions) {
-  const reste = participations.slice();
-  for (const s of suppressions) {
-    const nom = s.prenom.trim().toLowerCase();
-    const cents = Math.round(s.montant * 100);
-    for (let i = reste.length - 1; i >= 0; i--) {
-      if (reste[i].prenom.trim().toLowerCase() === nom && Math.round(reste[i].montant * 100) === cents) {
-        reste.splice(i, 1);
-        break;
-      }
+  /* Règles : un prénom ne peut apparaître qu'une fois. Les événements sont
+     rejoués dans l'ordre chronologique : une nouvelle participation avec le
+     même prénom remplace l'ancienne (modification) ; une demande de
+     suppression retire la participation du prénom si le montant correspond
+     au montant actuel. */
+  const evenements = [];
+  for (const p of participations) evenements.push({ type: "ajout", quand: p.quand, prenom: p.prenom, montant: p.montant });
+  for (const s of suppressions) evenements.push({ type: "suppression", quand: s.quand, prenom: s.prenom, montant: s.montant });
+  evenements.sort((a, b) => a.quand - b.quand);
+  const parPrenom = new Map();
+  for (const ev of evenements) {
+    const cle = ev.prenom.trim().toLowerCase();
+    if (ev.type === "ajout") {
+      parPrenom.set(cle, { prenom: ev.prenom, montant: ev.montant });
+    } else {
+      const actuel = parPrenom.get(cle);
+      if (actuel && Math.round(actuel.montant * 100) === Math.round(ev.montant * 100)) parPrenom.delete(cle);
     }
   }
-  return reste;
+  return Array.from(parPrenom.values());
 }
 
 function charger() {
