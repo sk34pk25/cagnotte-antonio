@@ -88,11 +88,11 @@
 
   .form-participation{margin-top:24px;text-align:left}
   .form-participation label{display:block;font-size:.9rem;color:var(--texte-doux);margin-bottom:12px}
-  .form-participation input{
+  .form-participation input,.form-participation select{
     display:block;width:100%;margin-top:6px;padding:13px 14px;font-size:1.05rem;
     background:#120d06;border:1px solid var(--bordure);border-radius:10px;color:var(--texte);
   }
-  .form-participation input:focus{outline:2px solid var(--or);outline-offset:1px}
+  .form-participation input:focus,.form-participation select:focus{outline:2px solid var(--or);outline-offset:1px}
   .form-participation .bouton{width:100%;border:none;cursor:pointer;font-family:inherit;margin-top:6px}
   .form-message{text-align:center;min-height:1.3em;margin-top:12px;font-size:.95rem}
   .form-message.ok{color:var(--or-clair)}
@@ -129,9 +129,10 @@
         </div>
       </div>
 
+      <div id="bandeau-fermeture" style="display:none" class="objectif"><p>🎉 <strong>La cagnotte est terminée.</strong> Merci à tous pour votre participation !</p></div>
       <form class="form-participation" id="form-participation" action="https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/formResponse" method="POST" target="iframe-cachee" novalidate>
         <label>Ton prénom
-          <input type="text" name="entry.2113955358" id="champ-prenom" required maxlength="40" autocomplete="off" placeholder="Ex. : Nicolas">
+          <select name="entry.2113955358" id="champ-prenom" required><option value="">— Choisis ton prénom —</option><option value="Patrik">Patrik</option><option value="Edouard">Edouard</option><option value="Andriana">Andriana</option><option value="Clément">Clément</option><option value="Nicolas">Nicolas</option><option value="Mathieu">Mathieu</option></select>
         </label>
         <label>Ton montant (en €) — chiffres uniquement
           <input type="text" inputmode="decimal" name="entry.459111264" id="champ-montant" required autocomplete="off" placeholder="Ex. : 20 ou 25,50">
@@ -147,7 +148,7 @@
         <p class="texte-doux">Indique ton prénom et le montant exact que tu avais mis : ta participation sera retirée dans les minutes qui suivent.</p>
         <form class="form-participation" id="form-suppression" action="https://docs.google.com/forms/d/e/1FAIpQLSeXF_UFC4glgMGO_zNlDTXGK4cuQ_Tb1nQ_DqR0EwHUk167Lg/formResponse" method="POST" target="iframe-cachee-suppr" novalidate>
           <label>Ton prénom
-            <input type="text" name="entry.2134546849" id="champ-prenom-suppr" required maxlength="40" autocomplete="off">
+            <select name="entry.2134546849" id="champ-prenom-suppr" required><option value="">— Choisis ton prénom —</option><option value="Patrik">Patrik</option><option value="Edouard">Edouard</option><option value="Andriana">Andriana</option><option value="Clément">Clément</option><option value="Nicolas">Nicolas</option><option value="Mathieu">Mathieu</option></select>
           </label>
           <label>Le montant à retirer (en €) — chiffres uniquement
             <input type="text" inputmode="decimal" name="entry.1401442049" id="champ-montant-suppr" required autocomplete="off" placeholder="Ex. : 20 ou 25,50">
@@ -200,7 +201,7 @@ const FORMULAIRE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY
 const DATE_ANNIVERSAIRE = new Date(2027, 0, 6, 0, 0, 0);
 
 /* Rafraîchissement automatique du total (en millisecondes). */
-const DELAI_RAFRAICHISSEMENT = 60000;
+const DELAI_RAFRAICHISSEMENT = 20000;
 
 // === LOGIQUE PURE (testable) ===
 
@@ -311,10 +312,11 @@ elForm.addEventListener("submit", (e) => {
     elPrenom.focus();
     return;
   }
-  if (!/^\d+([.,]\d{1,2})?$/.test(brut) || parseFloat(brut.replace(",", ".")) <= 0) {
+  const valeurMontant = parseFloat(brut.replace(",", "."));
+  if (!/^\d+([.,]\d{1,2})?$/.test(brut) || !(valeurMontant >= 1 && valeurMontant <= 500)) {
     e.preventDefault();
     elFormMsg.className = "form-message erreur";
-    elFormMsg.textContent = "Le montant doit être un nombre, par exemple 20 ou 25,50.";
+    elFormMsg.textContent = "Le montant doit être un nombre entre 1 € et 500 €, par exemple 20 ou 25,50.";
     elMontant.focus();
     return;
   }
@@ -355,14 +357,21 @@ elFormSuppr.addEventListener("submit", (e) => {
     elPrenomSuppr.focus();
     return;
   }
-  if (!/^\d+([.,]\d{1,2})?$/.test(brut) || parseFloat(brut.replace(",", ".")) <= 0) {
+  const valeurMontant = parseFloat(brut.replace(",", "."));
+  if (!/^\d+([.,]\d{1,2})?$/.test(brut) || !(valeurMontant >= 1 && valeurMontant <= 500)) {
     e.preventDefault();
     elMsgSuppr.className = "form-message erreur";
-    elMsgSuppr.textContent = "Le montant doit être un nombre, par exemple 20 ou 25,50.";
+    elMsgSuppr.textContent = "Le montant doit être un nombre entre 1 € et 500 €, par exemple 20 ou 25,50.";
     elMontantSuppr.focus();
     return;
   }
   elMontantSuppr.value = brut.replace(".", ",");
+  if (!window.confirm("Tu retires bien tes " + brut.replace(".", ",") + " €, " + prenom + " ?")) {
+    e.preventDefault();
+    elMsgSuppr.className = "form-message";
+    elMsgSuppr.textContent = "Retrait annulé.";
+    return;
+  }
   envoiSupprEnCours = true;
   elBoutonSuppr.disabled = true;
   elMsgSuppr.className = "form-message";
@@ -505,6 +514,16 @@ function majCompteRebours() {
   document.getElementById("cr-heures").textContent = deux(heures);
   document.getElementById("cr-minutes").textContent = deux(minutes);
   document.getElementById("cr-secondes").textContent = deux(secondes);
+}
+
+
+/* ---------- Fermeture automatique de la cagnotte ---------- */
+const FIN_CAGNOTTE = new Date("2027-01-06T23:59:59+01:00");
+if (new Date() > FIN_CAGNOTTE) {
+  document.getElementById("form-participation").style.display = "none";
+  const blocSuppr = document.querySelector(".bloc-suppression");
+  if (blocSuppr) blocSuppr.style.display = "none";
+  document.getElementById("bandeau-fermeture").style.display = "block";
 }
 
 /* ---------- Démarrage ---------- */
