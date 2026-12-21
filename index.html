@@ -141,6 +141,7 @@
         <p class="form-message" id="form-message" aria-live="polite"></p>
       </form>
       <iframe name="iframe-cachee" id="iframe-cachee" title="" style="display:none"></iframe>
+      <p class="texte-doux" style="margin-top:22px;font-size:.88rem;text-align:center">Seuls les membres du groupe peuvent participer : tout prénom inconnu est retiré et ne compte pas dans le total.</p>
       <div class="bloc-suppression">
         <h3>Tu t'es trompé ?</h3>
         <p class="texte-doux">Indique ton prénom et le montant exact que tu avais mis : ta participation sera retirée dans les minutes qui suivent.</p>
@@ -184,6 +185,15 @@
    ============================================================ */
 const FLUX_URL = "https://docs.google.com/spreadsheets/d/13_Lmee6aMVTHocoIJyjlTGwHEJplrEHQOG7Cr-uJZN0/gviz/tq?tqx=out:json&sheet=R%C3%A9ponses%20au%20formulaire%201";
 const FLUX_SUPPRESSIONS = "https://docs.google.com/spreadsheets/d/165iyi1Y1psmtg0rFHbOL1f74xxjq6B3JHPs6VcPJXVg/gviz/tq?tqx=out:json&sheet=R%C3%A9ponses%20au%20formulaire%201";
+/* Seuls les membres du groupe peuvent participer. Tout prénom inconnu est
+   retiré de l'affichage et ne compte pas dans le total. */
+const PRENOMS_AUTORISES = ["patrik", "edouard", "ed", "andriana", "clement", "nicolas", "mathieu"];
+function normaliserPrenom(p) {
+  return p.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+function prenomAutorise(p) {
+  return PRENOMS_AUTORISES.includes(normaliserPrenom(p));
+}
 const FORMULAIRE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdlsv97rmYcaxeY3MhkV9Rqc8-XgELD_7Sob9OsaTsmOnTS2g/viewform";
 
 /* Date de l'anniversaire : 6 janvier 2027 (heure locale). */
@@ -458,7 +468,7 @@ function charger() {
       elMaj.textContent = "Mise à jour momentanément impossible — nouvel essai automatique…";
       return;
     }
-    const parts = extraireParticipations(repParts).filter((p) => typeof p.montant === "number" && isFinite(p.montant));
+    const parts = extraireParticipations(repParts).filter((p) => typeof p.montant === "number" && isFinite(p.montant) && prenomAutorise(p.prenom));
     const supprs = valide(repSupprs)
       ? extraireParticipations(repSupprs).filter((p) => typeof p.montant === "number" && isFinite(p.montant))
       : [];
