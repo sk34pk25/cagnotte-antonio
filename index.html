@@ -137,21 +137,27 @@
         <label>Ton montant (en €) — chiffres uniquement
           <input type="text" inputmode="decimal" name="entry.459111264" id="champ-montant" required autocomplete="off" placeholder="Ex. : 20 ou 25,50">
         </label>
+        <label>Ton code personnel (4 chiffres) — à retenir absolument
+          <input type="password" inputmode="numeric" name="entry.206184000" id="champ-code" required autocomplete="off" maxlength="4" placeholder="Ex. : 1234">
+        </label>
         <button type="submit" class="bouton" id="bouton-formulaire">➕ Ajouter ma participation</button>
-        <p class="texte-doux" style="text-align:center;margin-top:10px;font-size:.88rem">Déjà participé avec ce prénom ? Ressaisis ton prénom avec le nouveau montant : il remplacera l'ancien.</p>
+        <p class="texte-doux" style="text-align:center;margin-top:10px;font-size:.88rem">Première participation ? Choisis un code à 4 chiffres et retiens-le bien : sans lui, tu ne pourras ni modifier ni retirer ta participation, et personne d'autre ne pourra y toucher. Déjà participé ? Ressaisis ton prénom avec le nouveau montant ET le même code : il remplacera l'ancien. Maximum 4 modifications par heure.</p>
         <p class="form-message" id="form-message" aria-live="polite"></p>
       </form>
       <iframe name="iframe-cachee" id="iframe-cachee" title="" style="display:none"></iframe>
       <p class="texte-doux" style="margin-top:22px;font-size:.88rem;text-align:center">Seuls les membres du groupe peuvent participer : tout prénom inconnu est retiré et ne compte pas dans le total.</p>
       <div class="bloc-suppression">
         <h3>Tu t'es trompé ?</h3>
-        <p class="texte-doux">Indique ton prénom et le montant exact que tu avais mis : ta participation sera retirée dans les minutes qui suivent.</p>
+        <p class="texte-doux">Indique ton prénom, ton code personnel et le montant exact que tu avais mis : ta participation sera retirée dans les minutes qui suivent. Sans ton code, le retrait est impossible.</p>
         <form class="form-participation" id="form-suppression" action="https://docs.google.com/forms/d/e/1FAIpQLSeXF_UFC4glgMGO_zNlDTXGK4cuQ_Tb1nQ_DqR0EwHUk167Lg/formResponse" method="POST" target="iframe-cachee-suppr" novalidate>
           <label>Ton prénom
             <select name="entry.2134546849" id="champ-prenom-suppr" required><option value="">— Choisis ton prénom —</option><option value="Patrik">Patrik</option><option value="Edouard">Edouard</option><option value="Andriana">Andriana</option><option value="Clément">Clément</option><option value="Nicolas">Nicolas</option><option value="Mathieu">Mathieu</option></select>
           </label>
           <label>Le montant à retirer (en €) — chiffres uniquement
             <input type="text" inputmode="decimal" name="entry.1401442049" id="champ-montant-suppr" required autocomplete="off" placeholder="Ex. : 20 ou 25,50">
+          </label>
+          <label>Ton code personnel (4 chiffres)
+            <input type="password" inputmode="numeric" name="entry.1645093371" id="champ-code-suppr" required autocomplete="off" maxlength="4" placeholder="Ex. : 1234">
           </label>
           <button type="submit" class="bouton bouton-suppr" id="bouton-suppression">🗑️ Retirer ma participation</button>
           <p class="form-message" id="form-message-suppr" aria-live="polite"></p>
@@ -254,7 +260,14 @@ function extraireParticipations(reponse) {
       const prenom = prenomBrut === null ? "" : String(prenomBrut).trim();
       if (prenom === "") continue;
       const montant = parseMontant(valeurCellule(cellules[2]));
-      participations.push({ prenom: prenom, montant: montant, quand: horodatageCellule(cellules[0]) });
+      /* Le code est dans la première colonne « code » non vide après le
+         montant (la feuille des suppressions a une colonne code en double). */
+      let code = "";
+      for (let i = 3; i < cellules.length; i++) {
+        const brutCode = valeurCellule(cellules[i]);
+        if (brutCode !== null && String(brutCode).trim() !== "") { code = String(brutCode).trim(); break; }
+      }
+      participations.push({ prenom: prenom, montant: montant, code: code, quand: horodatageCellule(cellules[0]) });
     }
   } catch (e) {
     /* flux malformé : on renvoie ce qu'on a pu lire */
@@ -281,6 +294,75 @@ function formatMontant(montant) {
   });
 }
 
+/* Normalise un code personnel : ne garde que les chiffres, complète à
+   4 caractères (« 123 » et « 0123 » désignent le même code). */
+function normaliserCode(code) {
+  const chiffres = String(code === null || code === undefined ? "" : code).replace(/\D/g, "");
+  if (chiffres === "") return "";
+  return chiffres.padStart(4, "0");
+}
+
+/* Rejoue tous les événements (participations + suppressions) dans l'ordre
+   chronologique et renvoie la liste effective des participations.
+   Règles : un prénom n'apparaît qu'une fois (une nouvelle participation
+   remplace l'ancienne) ; code personnel : défini par le premier événement
+   qui en porte un, exigé ensuite pour modifier ou retirer (le code reste
+   lié au prénom même après un retrait) ; 3 mauvais codes en une heure
+   gèlent le prénom pendant une heure (tout événement ignoré, même avec
+   le bon code) ; maximum 4 modifications par personne et par heure
+   (fenêtre glissante sur les horodateurs ; la toute première création
+   ne compte pas, une recréation après retrait compte) ; une suppression
+   n'agit que si le montant correspond exactement au montant actuel. */
+function appliquerEvenements(participations, suppressions) {
+  const HEURE = 3600000;
+  const evenements = [];
+  for (const p of participations) evenements.push({ type: "ajout", quand: p.quand, prenom: p.prenom, montant: p.montant, code: normaliserCode(p.code) });
+  for (const s of suppressions) evenements.push({ type: "suppression", quand: s.quand, prenom: s.prenom, montant: s.montant, code: normaliserCode(s.code) });
+  evenements.sort((a, b) => a.quand - b.quand);
+  const etats = new Map();
+  function enregistrerEchec(etat, quand) {
+    etat.echecs = etat.echecs.filter((t) => quand - t < HEURE);
+    etat.echecs.push(quand);
+    if (etat.echecs.length >= 3) { etat.geleJusqua = quand + HEURE; etat.echecs = []; }
+  }
+  function consommerChangement(etat, quand) {
+    etat.changements = etat.changements.filter((t) => quand - t < HEURE);
+    if (etat.changements.length >= 4) return false;
+    etat.changements.push(quand);
+    return true;
+  }
+  for (const ev of evenements) {
+    const cle = normaliserPrenom(ev.prenom);
+    if (!etats.has(cle)) etats.set(cle, { actif: null, code: "", changements: [], echecs: [], geleJusqua: 0, aDejaExiste: false });
+    const etat = etats.get(cle);
+    if (ev.quand < etat.geleJusqua) continue;
+    if (ev.type === "ajout") {
+      if (!etat.actif) {
+        if (etat.code !== "" && ev.code !== etat.code) { enregistrerEchec(etat, ev.quand); continue; }
+        if (etat.aDejaExiste && !consommerChangement(etat, ev.quand)) continue;
+        if (etat.code === "" && ev.code !== "") etat.code = ev.code;
+        etat.actif = { prenom: ev.prenom, montant: ev.montant };
+        etat.aDejaExiste = true;
+      } else {
+        if (etat.code !== "" && ev.code !== etat.code) { enregistrerEchec(etat, ev.quand); continue; }
+        if (!consommerChangement(etat, ev.quand)) continue;
+        if (etat.code === "" && ev.code !== "") etat.code = ev.code;
+        etat.actif = { prenom: ev.prenom, montant: ev.montant };
+      }
+    } else {
+      if (!etat.actif) continue;
+      if (Math.round(etat.actif.montant * 100) !== Math.round(ev.montant * 100)) continue;
+      if (etat.code !== "" && ev.code !== etat.code) { enregistrerEchec(etat, ev.quand); continue; }
+      if (!consommerChangement(etat, ev.quand)) continue;
+      if (etat.code === "" && ev.code !== "") etat.code = ev.code;
+      etat.actif = null;
+    }
+  }
+  const resultat = [];
+  for (const etat of etats.values()) if (etat.actif) resultat.push(etat.actif);
+  return resultat;
+}
+
 // === FIN LOGIQUE PURE ===
 
 /* ---------- Affichage ---------- */
@@ -297,6 +379,7 @@ const elBouton = document.getElementById("bouton-formulaire");
 const elForm = document.getElementById("form-participation");
 const elPrenom = document.getElementById("champ-prenom");
 const elMontant = document.getElementById("champ-montant");
+const elCode = document.getElementById("champ-code");
 const elFormMsg = document.getElementById("form-message");
 const elIframe = document.getElementById("iframe-cachee");
 let envoiEnCours = false;
@@ -318,6 +401,14 @@ elForm.addEventListener("submit", (e) => {
     elFormMsg.className = "form-message erreur";
     elFormMsg.textContent = "Le montant doit être un nombre entre 1 € et 500 €, par exemple 20 ou 25,50.";
     elMontant.focus();
+    return;
+  }
+  const code = elCode.value.trim();
+  if (!/^\d{4}$/.test(code)) {
+    e.preventDefault();
+    elFormMsg.className = "form-message erreur";
+    elFormMsg.textContent = "Ton code personnel doit faire exactement 4 chiffres (par exemple 1234). Retiens-le bien : sans lui, impossible de modifier ou retirer ta participation.";
+    elCode.focus();
     return;
   }
   elMontant.value = brut.replace(".", ",");
@@ -342,6 +433,7 @@ elIframe.addEventListener("load", () => {
 const elFormSuppr = document.getElementById("form-suppression");
 const elPrenomSuppr = document.getElementById("champ-prenom-suppr");
 const elMontantSuppr = document.getElementById("champ-montant-suppr");
+const elCodeSuppr = document.getElementById("champ-code-suppr");
 const elMsgSuppr = document.getElementById("form-message-suppr");
 const elIframeSuppr = document.getElementById("iframe-cachee-suppr");
 const elBoutonSuppr = document.getElementById("bouton-suppression");
@@ -363,6 +455,14 @@ elFormSuppr.addEventListener("submit", (e) => {
     elMsgSuppr.className = "form-message erreur";
     elMsgSuppr.textContent = "Le montant doit être un nombre entre 1 € et 500 €, par exemple 20 ou 25,50.";
     elMontantSuppr.focus();
+    return;
+  }
+  const codeSuppr = elCodeSuppr.value.trim();
+  if (!/^\d{4}$/.test(codeSuppr)) {
+    e.preventDefault();
+    elMsgSuppr.className = "form-message erreur";
+    elMsgSuppr.textContent = "Ton code personnel doit faire exactement 4 chiffres : c'est celui que tu avais choisi à ta première participation.";
+    elCodeSuppr.focus();
     return;
   }
   elMontantSuppr.value = brut.replace(".", ",");
@@ -444,28 +544,6 @@ function chargerUnFlux(url, quandPret) {
   document.head.appendChild(script);
 }
 
-function appliquerSuppressions(participations, suppressions) {
-  /* Règles : un prénom ne peut apparaître qu'une fois. Les événements sont
-     rejoués dans l'ordre chronologique : une nouvelle participation avec le
-     même prénom remplace l'ancienne (modification) ; une demande de
-     suppression retire la participation du prénom si le montant correspond
-     au montant actuel. */
-  const evenements = [];
-  for (const p of participations) evenements.push({ type: "ajout", quand: p.quand, prenom: p.prenom, montant: p.montant });
-  for (const s of suppressions) evenements.push({ type: "suppression", quand: s.quand, prenom: s.prenom, montant: s.montant });
-  evenements.sort((a, b) => a.quand - b.quand);
-  const parPrenom = new Map();
-  for (const ev of evenements) {
-    const cle = ev.prenom.trim().toLowerCase();
-    if (ev.type === "ajout") {
-      parPrenom.set(cle, { prenom: ev.prenom, montant: ev.montant });
-    } else {
-      const actuel = parPrenom.get(cle);
-      if (actuel && Math.round(actuel.montant * 100) === Math.round(ev.montant * 100)) parPrenom.delete(cle);
-    }
-  }
-  return Array.from(parPrenom.values());
-}
 
 function charger() {
   if (!FLUX_URL) { afficher([]); return; }
@@ -481,7 +559,7 @@ function charger() {
     const supprs = valide(repSupprs)
       ? extraireParticipations(repSupprs).filter((p) => typeof p.montant === "number" && isFinite(p.montant))
       : [];
-    afficher(appliquerSuppressions(parts, supprs));
+    afficher(appliquerEvenements(parts, supprs));
     const maintenant = new Date();
     elMaj.textContent = "Dernière mise à jour à " +
       maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
