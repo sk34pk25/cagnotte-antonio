@@ -311,7 +311,9 @@ function normaliserCode(code) {
    gèlent le prénom pendant une heure (tout événement ignoré, même avec
    le bon code) ; maximum 4 modifications par personne et par heure
    (fenêtre glissante sur les horodateurs ; la toute première création
-   ne compte pas, une recréation après retrait compte) ; une suppression
+   ne compte pas, une recréation après retrait compte, et un renvoi à
+   l'identique — même montant que la participation actuelle — n'est pas
+   une modification et ne compte pas) ; une suppression
    n'agit que si le montant correspond exactement au montant actuel. */
 function appliquerEvenements(participations, suppressions) {
   const HEURE = 3600000;
@@ -345,8 +347,12 @@ function appliquerEvenements(participations, suppressions) {
         etat.aDejaExiste = true;
       } else {
         if (etat.code !== "" && ev.code !== etat.code) { enregistrerEchec(etat, ev.quand); continue; }
-        if (!consommerChangement(etat, ev.quand)) continue;
         if (etat.code === "" && ev.code !== "") etat.code = ev.code;
+        /* Renvoi à l'identique (même montant que la participation actuelle) :
+           pas une modification, ne consomme aucun créneau — il peut seulement
+           servir à définir le code (juste au-dessus). */
+        if (Math.round(etat.actif.montant * 100) === Math.round(ev.montant * 100)) continue;
+        if (!consommerChangement(etat, ev.quand)) continue;
         etat.actif = { prenom: ev.prenom, montant: ev.montant };
       }
     } else {
